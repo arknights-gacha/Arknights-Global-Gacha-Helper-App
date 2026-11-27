@@ -1,6 +1,6 @@
 # Arknights Global Gacha Helper App / 明日方舟國際服抽卡紀錄助手
 
-A mobile application built with React Native (Expo) to assist in automatically extracting authentication tokens and fetching gacha records via official APIs from the Arknights Global servers (Yostar EN, JP, KR). The records are safely sent to the [Arknights Global Gacha Analyze](https://github.com/kaihuang1122/Firebase-global-arknightsgacha) web application for generating statistical dashboards.
+A mobile application built with React Native (Expo) to assist in automatically extracting authentication tokens and fetching gacha records via official APIs from the Arknights Global servers (Yostar EN, JP, KR). The records are safely sent to the [Arknights Global Gacha Analyze](https://github.com/arknights-gacha/Arknights-Global-Gacha-Analyze) web application for generating statistical dashboards.
 
 行動端的明日方舟國際服（英、日、韓服）抽卡紀錄分析助手，基於 React Native (Expo) 開發的 WebView 自動化提取工具，能夠協助您安全地經由官方 API 獲取抽卡紀錄，並傳送至您的統計分析服務器。
 
