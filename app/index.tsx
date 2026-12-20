@@ -1,7 +1,8 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { StyleSheet, Alert, BackHandler, View, Text, TouchableOpacity } from 'react-native';
+import { StyleSheet, Alert, BackHandler, View, Text, TouchableOpacity, Linking } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { checkForUpdate, AvailableUpdate } from '../lib/update-check';
 
 const ENDPOINT_URL = 'https://arknights-gacha.web.app/login';
 const WEB_URL = 'https://arknights-gacha.web.app/';
@@ -17,6 +18,18 @@ export default function Index() {
   const [hasIntercepted, setHasIntercepted] = useState(false);
   const [currentScreen, setCurrentScreen] = useState<'Home' | 'Capture' | 'Website' | 'Official'>('Home');
   const [selectedServer, setSelectedServer] = useState<string>('jp');
+  const [update, setUpdate] = useState<AvailableUpdate | null>(null);
+
+  // Check GitHub Releases once on launch; if there is a newer version, show a download button on the home screen
+  useEffect(() => {
+    let cancelled = false;
+    checkForUpdate().then((u) => {
+      if (!cancelled) setUpdate(u);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const backAction = () => {
@@ -181,7 +194,16 @@ export default function Index() {
         </View>
 
         <View style={styles.buttonContainer}>
-          <TouchableOpacity 
+          {update && (
+            <TouchableOpacity
+              style={styles.updateButton}
+              onPress={() => Linking.openURL(update.url)}
+            >
+              <Text style={styles.updateButtonText}>New version v{update.version} — Download</Text>
+            </TouchableOpacity>
+          )}
+
+          <TouchableOpacity
             style={styles.primaryButton}
             onPress={() => startCapture('jp')}
           >
@@ -358,6 +380,22 @@ const styles = StyleSheet.create({
   officialButton: {
     flex: 1,
     paddingVertical: 12,
+  },
+  updateButton: {
+    backgroundColor: 'rgba(255, 204, 51, 0.12)',
+    borderWidth: 1.5,
+    borderColor: '#ffcc33',
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    borderRadius: 6,
+    alignItems: 'center',
+  },
+  updateButtonText: {
+    color: '#ffcc33',
+    fontSize: 15,
+    fontWeight: 'bold',
+    letterSpacing: 0.5,
+    textAlign: 'center',
   },
   webview: {
     flex: 1,
