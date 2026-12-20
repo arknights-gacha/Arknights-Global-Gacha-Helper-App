@@ -15,7 +15,7 @@ const SERVER_MAP: Record<string, string> = {
 export default function Index() {
   const webviewRef = useRef<any>(null);
   const [hasIntercepted, setHasIntercepted] = useState(false);
-  const [currentScreen, setCurrentScreen] = useState<'Home' | 'Capture' | 'Website'>('Home');
+  const [currentScreen, setCurrentScreen] = useState<'Home' | 'Capture' | 'Website' | 'Official'>('Home');
   const [selectedServer, setSelectedServer] = useState<string>('jp');
 
   useEffect(() => {
@@ -168,6 +168,11 @@ export default function Index() {
     setCurrentScreen('Capture');
   };
 
+  const openOfficial = (server: string) => {
+    setSelectedServer(server);
+    setCurrentScreen('Official');
+  };
+
   const renderHome = () => {
     return (
       <View style={styles.homeContainer}>
@@ -205,6 +210,21 @@ export default function Index() {
           >
             <Text style={styles.secondaryButtonText}>Go to Analyzer Website</Text>
           </TouchableOpacity>
+
+          <View style={styles.officialGroup}>
+            <Text style={styles.officialLabel}>Go to Official Website</Text>
+            <View style={styles.officialRow}>
+              {Object.keys(SERVER_MAP).map((server) => (
+                <TouchableOpacity
+                  key={server}
+                  style={[styles.secondaryButton, styles.officialButton]}
+                  onPress={() => openOfficial(server)}
+                >
+                  <Text style={styles.secondaryButtonText}>{server.toUpperCase()}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
         </View>
       </View>
     );
@@ -228,8 +248,18 @@ export default function Index() {
       )}
 
       {currentScreen === 'Website' && (
-        <WebView 
-          source={{ uri: WEB_URL }} 
+        <WebView
+          source={{ uri: WEB_URL }}
+          style={styles.webview}
+          sharedCookiesEnabled={true}
+          thirdPartyCookiesEnabled={true}
+        />
+      )}
+
+      {/* Same page as capture, but nothing is fetched or sent. Users switching accounts log out here via the Yostar header. */}
+      {currentScreen === 'Official' && (
+        <WebView
+          source={{ uri: SERVER_MAP[selectedServer] }}
           style={styles.webview}
           sharedCookiesEnabled={true}
           thirdPartyCookiesEnabled={true}
@@ -311,6 +341,23 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
     letterSpacing: 0.5,
+  },
+  officialGroup: {
+    gap: 8,
+  },
+  officialLabel: {
+    color: 'rgba(255, 255, 255, 0.7)',
+    fontSize: 14,
+    textAlign: 'center',
+    letterSpacing: 0.5,
+  },
+  officialRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  officialButton: {
+    flex: 1,
+    paddingVertical: 12,
   },
   webview: {
     flex: 1,
