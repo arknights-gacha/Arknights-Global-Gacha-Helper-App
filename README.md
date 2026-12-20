@@ -8,6 +8,7 @@ A mobile application built with React Native (Expo) to assist in automatically e
 * Automatically loads the official Yostar login page (Supports EN, JP, KR servers). / 自動載入 Yostar 官方登入頁面 (支援 EN, JP, KR 伺服器)
 * Uses an injected script to automatically extract login credentials and fetch gacha records via the official API. / 利用注入腳本自動提取登入憑證並經由官方 API 獲取抽卡紀錄
 * Seamlessly generates a data form and POSTs it to the analyzer website, achieving a smooth one-click gacha record merging experience on mobile. / 無縫生成資料表單並 POST 至分析網站，達成在手機上一鍵合併抽卡紀錄的順暢體驗。
+* The "Go to Official Website" buttons (JP / EN / KR) open the Yostar account page without capturing anything, so you can log out there before switching accounts. / 「Go to Official Website」（JP／EN／KR）只開 Yostar 帳號頁、不抓取紀錄，要切換帳號時可以在那裡登出。
 
 ## 🚀 Development & Execution / 開發與執行
 
