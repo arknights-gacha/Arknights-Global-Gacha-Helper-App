@@ -9,6 +9,7 @@ A mobile application built with React Native (Expo) to assist in automatically e
 * After you log in, reads the login cookies (`YSSID`, `YSSID.sig`) of the official page and sends them to the analyzer website, which fetches your gacha records via the official API. / 登入後讀取官方頁面的登入 Cookie（`YSSID`、`YSSID.sig`）並傳送至分析網站，由網站經官方 API 獲取抽卡紀錄
 * Seamlessly generates a data form and POSTs it to the analyzer website, achieving a smooth one-click gacha record merging experience on mobile. / 無縫生成資料表單並 POST 至分析網站，達成在手機上一鍵合併抽卡紀錄的順暢體驗。
 * The "Go to Official Website" button opens the Yostar account page of the selected server without capturing anything, so you can log out there before switching accounts. / 「Go to Official Website」只開所選伺服器的 Yostar 帳號頁、不抓取紀錄，要切換帳號時可以在那裡登出。
+* Locking your records, or opening locked ones, signs in to Google in a browser tab and then returns to the app. / 在 App 裡上鎖、或打開已上鎖的紀錄時，會開一個瀏覽器分頁登入 Google，登入完自動回到 App。
 
 ## 🚀 Development & Execution / 開發與執行
 
