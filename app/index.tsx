@@ -1,8 +1,10 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { StyleSheet, Alert, BackHandler, View, Text, TouchableOpacity, Linking } from 'react-native';
+import { StyleSheet, Alert, BackHandler, View, Text, TouchableOpacity, Linking, Modal } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { checkForUpdate, AvailableUpdate } from '../lib/update-check';
+import { googleLogin } from '../lib/google-login';
+import { getWebviewCookie } from '../modules/webview-cookies';
 
 const ENDPOINT_URL = 'https://arknights-gacha.web.app/login';
 const WEB_URL = 'https://arknights-gacha.web.app/';
@@ -13,11 +15,17 @@ const SERVER_MAP: Record<string, string> = {
   kr: 'https://account.yostar.kr'
 };
 
+// Value of the `lang` header the official API expects for each server
+const API_LANG: Record<string, string> = { jp: 'ja', en: 'en', kr: 'kr' };
+
+const serverLabel = (server: string) => `${server.toUpperCase()} — ${SERVER_MAP[server].replace('https://', '')}`;
+
 export default function Index() {
   const webviewRef = useRef<any>(null);
   const [hasIntercepted, setHasIntercepted] = useState(false);
   const [currentScreen, setCurrentScreen] = useState<'Home' | 'Capture' | 'Website' | 'Official'>('Home');
   const [selectedServer, setSelectedServer] = useState<string>('jp');
+  const [serverListOpen, setServerListOpen] = useState(false);
   const [update, setUpdate] = useState<AvailableUpdate | null>(null);
 
   // Check GitHub Releases once on launch; if there is a newer version, show a download button on the home screen
@@ -52,14 +60,35 @@ export default function Index() {
     true;
   `;
 
-  const onNavigationStateChange = (navState: any) => {
-    if (currentScreen !== 'Capture') return;
-    
-    if (navState.url.includes('/user')) {
-      const langMap: any = { 'en': 'en', 'kr': 'kr', 'jp': 'ja' };
-      const targetLang = langMap[selectedServer] || 'ja';
+  // Ask the official API whether the login is valid; the cookies may be left over from an expired one.
+  // The page switches between /login and /user without reloading, so allow another check after a failed one.
+  const checkLoginScript = `
+    if (location.origin === '${SERVER_MAP[selectedServer]}' && !window.__login_check) {
+      window.__login_check = true;
+      fetch('/api/user/game-list', { headers: { 'lang': '${API_LANG[selectedServer]}' } })
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+          if (data.code !== 0) throw new Error('Not logged in');
+          window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'LOGGED_IN' }));
+        })
+        .catch(function(e) {
+          window.__login_check = false;
+          window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'LOG', message: 'Error: ' + e.message }));
+        });
+    }
+    true;
+  `;
 
-      webviewRef.current?.injectJavaScript(`
+  const onNavigationStateChange = (navState: any) => {
+    if (currentScreen !== 'Capture' || hasIntercepted) return;
+    if (navState.url.includes('/user')) webviewRef.current?.injectJavaScript(checkLoginScript);
+  };
+
+  // Fallback for when the login cookies can't be read (Expo Go can't load our native module): fetch the records
+  // inside the page and upload them. Remove it once cookie logins have proven reliable.
+  const fetchInPage = () => {
+    const targetLang = API_LANG[selectedServer];
+    webviewRef.current?.injectJavaScript(`
         if (!window.__extraction_started) {
           window.__extraction_started = true;
           (async function() {
@@ -123,67 +152,77 @@ export default function Index() {
         })();
         }
         true;
-      `);
-    }
+    `);
+  };
+
+  // Submit a hidden form to the analyzer from the official page, like the browser extension does.
+  // The origin check keeps the login cookies away from any other page the WebView might be showing by now.
+  const submitToAnalyzer = (fields: Record<string, string>) => {
+    // The analyzer keeps the chosen language in a cookie that Firebase Hosting doesn't pass on, so send it as a field
+    const lang = getWebviewCookie(WEB_URL, 'lang');
+    webviewRef.current?.injectJavaScript(`
+      if (location.origin === '${SERVER_MAP[selectedServer]}') {
+        (function(fields) {
+          var form = document.createElement('form');
+          form.method = 'POST';
+          form.action = '${ENDPOINT_URL}';
+          Object.keys(fields).forEach(function(name) {
+            var input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = name;
+            input.value = fields[name];
+            form.appendChild(input);
+          });
+          document.body.appendChild(form);
+          form.submit();
+        })(${JSON.stringify(lang ? { ...fields, lang } : fields)});
+      }
+      true;
+    `);
   };
 
   const onMessage = (event: any) => {
-    if (currentScreen !== 'Capture') return;
-
     try {
       const data = JSON.parse(event.nativeEvent.data);
+      if (data.type === 'GOOGLE_LOGIN') {
+        googleLogin(data.state, event.nativeEvent.url, (script) => webviewRef.current?.injectJavaScript(script));
+        return;
+      }
+      if (currentScreen !== 'Capture') return;
+
       if (data.type === 'LOG') {
         console.log('[WebView Log]:', data.message);
         return;
       }
-      
+
+      // Hand the login over to the server, which fetches the records the same way as for the browser extension
+      if (data.type === 'LOGGED_IN' && !hasIntercepted) {
+        const yssid = getWebviewCookie(SERVER_MAP[selectedServer], 'YSSID');
+        const yssidSig = getWebviewCookie(SERVER_MAP[selectedServer], 'YSSID.sig');
+        if (!yssid || !yssidSig) {
+          fetchInPage();
+          return;
+        }
+        setHasIntercepted(true);
+        Alert.alert('Success', 'Login detected! Redirecting to analyzer...');
+        submitToAnalyzer({ method: 'cookie', server: selectedServer, yssid, yssidSig });
+        return;
+      }
+
       if (data.type === 'LOGS_FETCHED' && !hasIntercepted) {
         console.log('Got logs:', data.logs.length);
         setHasIntercepted(true);
         Alert.alert('Success', 'Extracted ' + data.logs.length + ' logs! Redirecting to analyzer...');
-
-        const postScript = `
-          var form = document.createElement("form");
-          form.method = "POST";
-          form.action = "${ENDPOINT_URL}";
-          
-          var uidField = document.createElement("input");
-          uidField.type = "hidden";
-          uidField.name = "uid";
-          uidField.value = "${data.uid}";
-          form.appendChild(uidField);
-
-          var logsField = document.createElement("input");
-          logsField.type = "hidden";
-          logsField.name = "logs";
-          logsField.value = decodeURIComponent("${encodeURIComponent(JSON.stringify(data.logs))}");
-          form.appendChild(logsField);
-
-          var methodField = document.createElement("input");
-          methodField.type = "hidden";
-          methodField.name = "method";
-          methodField.value = "app_sync";
-          form.appendChild(methodField);
-
-          document.body.appendChild(form);
-          form.submit();
-        `;
-        webviewRef.current?.injectJavaScript(postScript);
+        submitToAnalyzer({ method: 'app_sync', uid: String(data.uid), logs: JSON.stringify(data.logs) });
       }
     } catch (e) {
       console.error(e);
     }
   };
 
-  const startCapture = (server: string) => {
-    setSelectedServer(server);
+  const startCapture = () => {
     setHasIntercepted(false);
     setCurrentScreen('Capture');
-  };
-
-  const openOfficial = (server: string) => {
-    setSelectedServer(server);
-    setCurrentScreen('Official');
   };
 
   const renderHome = () => {
@@ -203,25 +242,13 @@ export default function Index() {
             </TouchableOpacity>
           )}
 
-          <TouchableOpacity
-            style={styles.primaryButton}
-            onPress={() => startCapture('jp')}
-          >
-            <Text style={styles.primaryButtonText}>Start Capture (JP Server)</Text>
+          <TouchableOpacity style={styles.select} onPress={() => setServerListOpen(true)}>
+            <Text style={styles.selectText}>{serverLabel(selectedServer)}</Text>
+            <Text style={styles.selectText}>▼</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity 
-            style={styles.primaryButton}
-            onPress={() => startCapture('en')}
-          >
-            <Text style={styles.primaryButtonText}>Start Capture (EN Server)</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity 
-            style={styles.primaryButton}
-            onPress={() => startCapture('kr')}
-          >
-            <Text style={styles.primaryButtonText}>Start Capture (KR Server)</Text>
+          <TouchableOpacity style={styles.primaryButton} onPress={startCapture}>
+            <Text style={styles.primaryButtonText}>Start Capture</Text>
           </TouchableOpacity>
 
           <View style={styles.divider} />
@@ -233,21 +260,39 @@ export default function Index() {
             <Text style={styles.secondaryButtonText}>Go to Analyzer Website</Text>
           </TouchableOpacity>
 
-          <View style={styles.officialGroup}>
-            <Text style={styles.officialLabel}>Go to Official Website</Text>
-            <View style={styles.officialRow}>
+          <TouchableOpacity
+            style={styles.secondaryButton}
+            onPress={() => setCurrentScreen('Official')}
+          >
+            <Text style={styles.secondaryButtonText}>Go to Official Website</Text>
+          </TouchableOpacity>
+        </View>
+
+        <Modal
+          visible={serverListOpen}
+          transparent
+          statusBarTranslucent
+          navigationBarTranslucent
+          animationType="fade"
+          onRequestClose={() => setServerListOpen(false)}
+        >
+          <TouchableOpacity style={styles.selectBackdrop} activeOpacity={1} onPress={() => setServerListOpen(false)}>
+            <View style={styles.selectList}>
               {Object.keys(SERVER_MAP).map((server) => (
                 <TouchableOpacity
                   key={server}
-                  style={[styles.secondaryButton, styles.officialButton]}
-                  onPress={() => openOfficial(server)}
+                  style={styles.selectItem}
+                  onPress={() => {
+                    setSelectedServer(server);
+                    setServerListOpen(false);
+                  }}
                 >
-                  <Text style={styles.secondaryButtonText}>{server.toUpperCase()}</Text>
+                  <Text style={[styles.selectText, server === selectedServer && styles.selectedText]}>{serverLabel(server)}</Text>
                 </TouchableOpacity>
               ))}
             </View>
-          </View>
-        </View>
+          </TouchableOpacity>
+        </Modal>
       </View>
     );
   };
@@ -271,8 +316,10 @@ export default function Index() {
 
       {currentScreen === 'Website' && (
         <WebView
+          ref={webviewRef}
           source={{ uri: WEB_URL }}
           style={styles.webview}
+          onMessage={onMessage}
           sharedCookiesEnabled={true}
           thirdPartyCookiesEnabled={true}
         />
@@ -364,22 +411,40 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     letterSpacing: 0.5,
   },
-  officialGroup: {
-    gap: 8,
+  select: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.3)',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: 6,
   },
-  officialLabel: {
-    color: 'rgba(255, 255, 255, 0.7)',
-    fontSize: 14,
-    textAlign: 'center',
+  selectText: {
+    color: '#ffffff',
+    fontSize: 15,
     letterSpacing: 0.5,
   },
-  officialRow: {
-    flexDirection: 'row',
-    gap: 10,
+  selectedText: {
+    color: '#1bd1fe',
+    fontWeight: 'bold',
   },
-  officialButton: {
+  selectBackdrop: {
     flex: 1,
-    paddingVertical: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 25,
+    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+  },
+  selectList: {
+    width: '100%',
+    maxWidth: 320,
+    borderRadius: 6,
+    backgroundColor: '#1a1a1a',
+  },
+  selectItem: {
+    paddingVertical: 18,
+    paddingHorizontal: 16,
   },
   updateButton: {
     backgroundColor: 'rgba(255, 204, 51, 0.12)',

@@ -6,9 +6,9 @@ A mobile application built with React Native (Expo) to assist in automatically e
 
 ## 🎯 Core Features / 核心功能
 * Automatically loads the official Yostar login page (Supports EN, JP, KR servers). / 自動載入 Yostar 官方登入頁面 (支援 EN, JP, KR 伺服器)
-* Uses an injected script to automatically extract login credentials and fetch gacha records via the official API. / 利用注入腳本自動提取登入憑證並經由官方 API 獲取抽卡紀錄
+* After you log in, reads the login cookies (`YSSID`, `YSSID.sig`) of the official page and sends them to the analyzer website, which fetches your gacha records via the official API. / 登入後讀取官方頁面的登入 Cookie（`YSSID`、`YSSID.sig`）並傳送至分析網站，由網站經官方 API 獲取抽卡紀錄
 * Seamlessly generates a data form and POSTs it to the analyzer website, achieving a smooth one-click gacha record merging experience on mobile. / 無縫生成資料表單並 POST 至分析網站，達成在手機上一鍵合併抽卡紀錄的順暢體驗。
-* The "Go to Official Website" buttons (JP / EN / KR) open the Yostar account page without capturing anything, so you can log out there before switching accounts. / 「Go to Official Website」（JP／EN／KR）只開 Yostar 帳號頁、不抓取紀錄，要切換帳號時可以在那裡登出。
+* The "Go to Official Website" button opens the Yostar account page of the selected server without capturing anything, so you can log out there before switching accounts. / 「Go to Official Website」只開所選伺服器的 Yostar 帳號頁、不抓取紀錄，要切換帳號時可以在那裡登出。
 
 ## 🚀 Development & Execution / 開發與執行
 
@@ -19,6 +19,9 @@ npm start
 ```
 Scan the QR code in the terminal to preview and test instantly using the Expo Go App on your mobile device.
 掃描終端機出現的 QR Code，即可透過手機上的 Expo Go App 進行即時預覽與測試。
+
+Two things need an installed build. Expo Go can't load the native module that reads the login cookies (`modules/webview-cookies`), so the app falls back to fetching the records inside the official page, and it can't receive the `gachaappglobal://` link that ends a Google login.
+有兩件事要安裝打包好的 App 才能測：Expo Go 載入不了讀取登入 Cookie 的原生模組（`modules/webview-cookies`），會退回在官方頁面裡抓取紀錄；也收不到 Google 登入結束時的 `gachaappglobal://` 網址。
 
 ### Automated Builds (GitHub Actions) / 自動化編譯
 This project is configured with a complete GitHub CI/CD workflow, eliminating the need to set up an Android development environment locally!
