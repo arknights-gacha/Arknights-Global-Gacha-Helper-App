@@ -25,9 +25,11 @@ jobs:
 
       - name: 🔎 Check tag matches app.json version
         # On launch the app compares the latest release tag with its bundled app.json version; a mismatch would make it always think an update is available
+        # Test builds are tagged with the version plus -test.N (e.g. v1.0.3-test.1); only the part before the dash is compared
         run: |
           APP_VERSION=$(node -p "require('./app.json').expo.version")
-          if [ "v$APP_VERSION" != "$GITHUB_REF_NAME" ]; then
+          TAG_VERSION="${GITHUB_REF_NAME%%-*}"
+          if [ "v$APP_VERSION" != "$TAG_VERSION" ]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match app.json version $APP_VERSION. Bump expo.version and android.versionCode in app.json before tagging."
             exit 1
           fi
@@ -59,3 +61,6 @@ jobs:
           files: Arknights-Global-Gacha-Helper-${{ github.ref_name }}.apk
           generate_release_notes: true
           name: Release ${{ github.ref_name }}
+          # Test builds are published as prereleases and never marked latest. The app only checks the latest release, so users are not notified
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          make_latest: ${{ contains(github.ref_name, '-') && 'false' || 'true' }}
